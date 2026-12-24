@@ -1,0 +1,62 @@
+# ------------------------------------------------------------------
+# Test pod: proves that a pod running as wordpress-sa can read the
+# secret from AWS Secrets Manager as files in /mnt/secrets.
+#
+# It just sleeps, so we can "kubectl exec" into it and look around.
+# It is also hardened to pass Kubernetes' STRICTEST pod security level
+# ("restricted"), so applying it shows no security warnings.
+# Delete it after the test:  kubectl delete -f k8s/test/
+# ------------------------------------------------------------------
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-pod
+  namespace: wordpress
+  labels:
+    app: secrets-test
+  annotations:
+    # Documented checkov exceptions for a short-lived test pod:
+    checkov.io/skip1: CKV_K8S_8=Test pod only sleeps; a liveness probe adds nothing
+    checkov.io/skip2: CKV_K8S_9=Test pod only sleeps; a readiness probe adds nothing
+    checkov.io/skip3: CKV_K8S_43=Pinned to an exact version tag; digest pinning is overkill for a throwaway test pod
+    checkov.io/skip4: CKV2_K8S_6=NetworkPolicy is outside this project's chosen scope
+spec:
+  serviceAccountName: wordpress-sa       # 🪪 the ID card linked to wordpress-role
+  automountServiceAccountToken: false    # no Kubernetes API token inside the pod
+
+  securityContext:
+    runAsNonRoot: true                   # never run as root
+    runAsUser: 65534                     # the "nobody" user
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault               # block dangerous Linux system calls
+
+  containers:
+    - name: test
+      image: public.ecr.aws/docker/library/busybox:1.37   # tiny Linux toolbox (from AWS's public mirror)
+      imagePullPolicy: Always
+      command: ["sh", "-c", "sleep 86400"]                # just stay alive for a day
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 50m
+          memory: 32Mi
+      volumeMounts:
+        - name: secrets
+          mountPath: /mnt/secrets        # 📂 the secret files appear here
+          readOnly: true
+
+  volumes:
+    - name: secrets
+      csi:
+        driver: secrets-store.csi.k8s.io # 🚚 the delivery person from Level 4
+        readOnly: true
+        volumeAttributes:
+          secretProviderClass: test-mysql-app   # 📜 the "what to fetch" from the file above

@@ -39,4 +39,40 @@ resource "aws_iam_role_policy_attachment" "ebs_csi" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy" # AWS-managed policy made for this driver
 }
 
-# (Level 5 will add wordpress-role here, and Level 6 mysql-role.)
+# ------------------------------------------------------------------
+# Role for WordPress pods (service account wordpress/wordpress-sa)
+#
+# LEAST PRIVILEGE: it may read ONLY the exact secrets WordPress needs,
+# named by their full ARN, not "*" (all secrets) like in the video.
+#   ✅ csi-demo/mysql/app        (DB username + password)
+#   ❌ csi-demo/mysql/root       (admin password: never!)
+#   ❌ every other secret in the account
+# ------------------------------------------------------------------
+resource "aws_iam_role" "wordpress" {
+  name               = "${var.project}-wordpress-role"
+  description        = "Lets WordPress pods read only their own secrets from Secrets Manager"
+  assume_role_policy = data.aws_iam_policy_document.pod_identity_trust.json
+}
+
+data "aws_iam_policy_document" "wordpress_secrets" {
+  statement {
+    sid    = "ReadOnlyWordPressSecrets"
+    effect = "Allow"
+    actions = [
+      "secretsmanager:GetSecretValue", # read the secret's value
+      "secretsmanager:DescribeSecret", # read its details (name, version)
+    ]
+    resources = [
+      aws_secretsmanager_secret.mysql_app.arn,
+      # Level 7 adds the WordPress keys secret here
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "wordpress_secrets" {
+  name   = "read-wordpress-secrets"
+  role   = aws_iam_role.wordpress.id
+  policy = data.aws_iam_policy_document.wordpress_secrets.json
+}
+
+# (Level 6 adds mysql-role here.)
