@@ -13,6 +13,38 @@ variable "project" {
   default     = "csi-demo"
 }
 
+# --- EKS cluster settings ---
+variable "kubernetes_version" {
+  description = "Kubernetes version for the EKS cluster"
+  type        = string
+  default     = "1.37"
+}
+
+variable "node_instance_type" {
+  description = "EC2 machine size for the worker nodes"
+  type        = string
+  default     = "t3.medium" # 2 CPU, 4 GB RAM: enough for MySQL + WordPress
+}
+
+# Your own IP address, so ONLY you can reach the cluster's API with kubectl.
+# No default on purpose: you set it in terraform.tfvars (git-ignored).
+variable "api_allowed_cidrs" {
+  description = "IP ranges allowed to reach the EKS API, e.g. [\"203.0.113.25/32\"]"
+  type        = list(string)
+
+  # Safety check: refuse "the whole internet"
+  validation {
+    condition     = !contains(var.api_allowed_cidrs, "0.0.0.0/0")
+    error_message = "0.0.0.0/0 would open the cluster API to the whole internet. Use your own IP with /32."
+  }
+
+  # Safety check: every entry must be a valid IP range
+  validation {
+    condition     = alltrue([for c in var.api_allowed_cidrs : can(cidrhost(c, 0))])
+    error_message = "Each entry must be a valid CIDR, e.g. \"203.0.113.25/32\"."
+  }
+}
+
 # --- Database settings (the username is not secret, the password is) ---
 variable "mysql_app_username" {
   description = "MySQL user that WordPress logs in with"

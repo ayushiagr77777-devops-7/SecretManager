@@ -1,0 +1,7 @@
+# ------------------------------------------------------------------
+# Example settings file.
+# Copy it to "terraform.tfvars" (that file is git-ignored) and put YOUR IP in it:
+#   cp terraform.tfvars.example terraform.tfvars
+# Find your IP with:   curl -s https://checkip.amazonaws.com
+# ------------------------------------------------------------------
+api_allowed_cidrs = ["203.0.113.25/32"] # ← replace with YOUR IP, keep the /32
