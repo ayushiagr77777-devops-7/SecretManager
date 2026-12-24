@@ -1,0 +1,142 @@
+# ------------------------------------------------------------------
+# MySQL 8.4 (LTS) database
+#
+# Why a StatefulSet (not a Deployment)?
+#   A StatefulSet gives the pod a stable name (mysql-0) and its OWN disk
+#   that stays attached to it, which is exactly what a database needs.
+#
+# 🔐 Security highlights:
+#   • every password is read from a FILE delivered by the CSI driver
+#     (MYSQL_*_FILE variables), never from YAML or a Kubernetes Secret
+#   • runs as the non-root "mysql" user (uid 999), read-only filesystem,
+#     all Linux capabilities dropped → meets the "restricted" pod standard
+#   • no Kubernetes API token inside the pod
+#   • data on an encrypted gp3 disk (StorageClass from Level 4)
+# ------------------------------------------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: db
+  labels:
+    app: mysql
+  annotations:
+    # Documented checkov exceptions:
+    checkov.io/skip1: CKV_K8S_43=Pinned to the 8.4 LTS tag so security patches arrive on restart; digest pinning would block them
+    checkov.io/skip2: CKV_K8S_40=The official MySQL image's built-in mysql user is uid 999
+    checkov.io/skip3: CKV2_K8S_6=NetworkPolicy is outside this project's chosen scope
+spec:
+  serviceName: mysql           # the headless Service in service.yaml
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      serviceAccountName: mysql-sa          # 🪪 linked to csi-demo-mysql-role
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999                      # the image's "mysql" user
+        runAsGroup: 999
+        fsGroup: 999                        # lets the mysql user write to the disk
+        fsGroupChangePolicy: OnRootMismatch # only fix disk permissions when needed (faster restarts)
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: mysql
+          image: public.ecr.aws/docker/library/mysql:8.4   # official image, AWS public mirror
+          imagePullPolicy: Always
+
+          # New EBS disks contain a "lost+found" folder, and MySQL refuses to
+          # start in a non-empty folder. So the data lives in a SUBFOLDER.
+          args: ["--datadir=/var/lib/mysql-data/mysql"]
+
+          ports:
+            - name: mysql
+              containerPort: 3306
+
+          # ⭐ Passwords come from FILES (the CSI driver's mount), not values.
+          # MySQL reads these only on the FIRST start (empty disk) to set up
+          # the root password, the "wordpress" database and the "wpuser" account.
+          env:
+            - name: MYSQL_ROOT_PASSWORD_FILE
+              value: /mnt/secrets/root-password
+            - name: MYSQL_USER_FILE
+              value: /mnt/secrets/app-username
+            - name: MYSQL_PASSWORD_FILE
+              value: /mnt/secrets/app-password
+            - name: MYSQL_DATABASE_FILE
+              value: /mnt/secrets/app-database
+
+          # Health checks. "mysqladmin ping" succeeds whenever the server is up,
+          # so no password is needed for it.
+          startupProbe:                     # first start can take a minute or two
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            periodSeconds: 10
+            failureThreshold: 30            # allow up to 5 minutes
+          readinessProbe:                   # "ready to accept connections?"
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:                    # "still alive? if not, restart me"
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true    # nothing can be written outside the mounts below
+            capabilities:
+              drop: ["ALL"]
+
+          volumeMounts:
+            - name: data                    # 💾 encrypted EBS disk (survives restarts)
+              mountPath: /var/lib/mysql-data
+            - name: secrets                 # 🔑 secret files from AWS (in memory)
+              mountPath: /mnt/secrets
+              readOnly: true
+            - name: run                     # MySQL's socket file (needs a writable folder)
+              mountPath: /var/run/mysqld
+            - name: tmp                     # temporary files
+              mountPath: /tmp
+
+      volumes:
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: mysql-secrets
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+
+  # The disk request: Kubernetes asks the EBS CSI driver for a 10 GB disk
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        storageClassName: gp3-encrypted     # 🔒 encrypted gp3 (Level 4)
+        accessModes: ["ReadWriteOnce"]      # one machine at a time (normal for databases)
+        resources:
+          requests:
+            storage: 10Gi

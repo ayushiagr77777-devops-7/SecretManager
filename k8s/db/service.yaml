@@ -1,0 +1,24 @@
+# ------------------------------------------------------------------
+# Service: gives MySQL a fixed address inside the cluster
+#   mysql.db.svc.cluster.local:3306
+# WordPress will connect to this name (Level 7).
+#
+# "Headless" (clusterIP: None) = the name points straight at the MySQL
+# pod. That's the standard setup for a StatefulSet.
+# It is internal only: nothing outside the cluster can reach it.
+# ------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: db
+  labels:
+    app: mysql
+spec:
+  clusterIP: None
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql

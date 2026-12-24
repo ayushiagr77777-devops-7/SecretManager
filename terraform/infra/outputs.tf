@@ -22,3 +22,8 @@ output "configure_kubectl" {
   description = "Run this command to connect kubectl to the cluster"
   value       = "aws eks update-kubeconfig --region ${var.region} --name ${module.eks.cluster_name}"
 }
+
+output "mysql_root_secret_name" {
+  description = "Name of the MySQL root secret in Secrets Manager"
+  value       = aws_secretsmanager_secret.mysql_root.name
+}

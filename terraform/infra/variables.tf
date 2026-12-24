@@ -67,3 +67,9 @@ variable "mysql_app_password_version" {
   type        = number
   default     = 1
 }
+
+variable "mysql_root_password_version" {
+  description = "Increase this number to make Terraform generate and store a new MySQL root password"
+  type        = number
+  default     = 1
+}

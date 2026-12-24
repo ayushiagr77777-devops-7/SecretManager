@@ -47,3 +47,35 @@ resource "aws_secretsmanager_secret_version" "mysql_app" {
   # WHEN to send a new one. Same number = leave the secret alone.
   secret_string_wo_version = var.mysql_app_password_version
 }
+
+# ==================================================================
+# MySQL ROOT (admin) password: Level 6
+# Same pattern: generated in memory, written once, never in state.
+# Only MySQL itself may read this one (see mysql-role in iam.tf).
+# ==================================================================
+ephemeral "random_password" "mysql_root" {
+  length           = 32
+  special          = true
+  override_special = "-_"
+  min_upper        = 2
+  min_lower        = 2
+  min_numeric      = 2
+}
+
+resource "aws_secretsmanager_secret" "mysql_root" {
+  name                    = "${var.project}/mysql/root"
+  description             = "MySQL root (admin) password: readable ONLY by the MySQL pod"
+  recovery_window_in_days = 0
+
+  # checkov:skip=CKV_AWS_149: Project scope uses the AWS-managed key (aws/secretsmanager), not a custom KMS key
+  # checkov:skip=CKV2_AWS_57: Root password is rotated manually with the same dual-password approach as the app user
+}
+
+resource "aws_secretsmanager_secret_version" "mysql_root" {
+  secret_id = aws_secretsmanager_secret.mysql_root.id
+
+  secret_string_wo = jsonencode({
+    password = ephemeral.random_password.mysql_root.result
+  })
+  secret_string_wo_version = var.mysql_root_password_version
+}

@@ -75,4 +75,37 @@ resource "aws_iam_role_policy" "wordpress_secrets" {
   policy = data.aws_iam_policy_document.wordpress_secrets.json
 }
 
-# (Level 6 adds mysql-role here.)
+# ------------------------------------------------------------------
+# Role for the MySQL pod (service account db/mysql-sa)
+#
+# MySQL needs BOTH secrets on its first start:
+#   ✅ csi-demo/mysql/root   → to set its admin password
+#   ✅ csi-demo/mysql/app    → to create the "wpuser" account for WordPress
+#   ❌ csi-demo/wordpress/keys (Level 7) → not MySQL's business
+# ------------------------------------------------------------------
+resource "aws_iam_role" "mysql" {
+  name               = "${var.project}-mysql-role"
+  description        = "Lets the MySQL pod read only the MySQL secrets from Secrets Manager"
+  assume_role_policy = data.aws_iam_policy_document.pod_identity_trust.json
+}
+
+data "aws_iam_policy_document" "mysql_secrets" {
+  statement {
+    sid    = "ReadOnlyMySQLSecrets"
+    effect = "Allow"
+    actions = [
+      "secretsmanager:GetSecretValue",
+      "secretsmanager:DescribeSecret",
+    ]
+    resources = [
+      aws_secretsmanager_secret.mysql_root.arn,
+      aws_secretsmanager_secret.mysql_app.arn,
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "mysql_secrets" {
+  name   = "read-mysql-secrets"
+  role   = aws_iam_role.mysql.id
+  policy = data.aws_iam_policy_document.mysql_secrets.json
+}
