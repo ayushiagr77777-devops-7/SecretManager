@@ -1,0 +1,46 @@
+# ------------------------------------------------------------------
+# .gitignore = list of files that must NEVER be pushed to GitHub
+# ------------------------------------------------------------------
+
+# --- Terraform ---
+# Downloaded plugins and modules (big, re-created by "terraform init")
+.terraform/
+# State files: Terraform's "notebook". Can contain sensitive data.
+# (Ours live in S3, except 00-bootstrap, which stays local on purpose.)
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+# Saved plan files can contain sensitive values
+*.tfplan
+tfplan
+# Variable files often hold personal values (your IP, account id...)
+*.tfvars
+*.tfvars.json
+# Crash logs
+crash.log
+crash.*.log
+# Local-only overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# NOTE: .terraform.lock.hcl is NOT ignored on purpose.
+# It pins provider versions and SHOULD be committed.
+
+# --- Kubernetes ---
+kubeconfig
+*.kubeconfig
+
+# --- Secrets & credentials (never commit these) ---
+.env
+.env.*
+*.pem
+*.key
+credentials
+.aws/
+
+# --- OS / editor junk ---
+.DS_Store
+Thumbs.db
+*.swp
+.idea/

@@ -1,0 +1,49 @@
+# ------------------------------------------------------------------
+# Pre-commit (Bonus D)
+# These checks run AUTOMATICALLY every time you type "git commit".
+# If any check fails, the commit is stopped so you can fix it first.
+#
+# Run all checks by hand:      pre-commit run --all-files
+# Update tools to the latest:  pre-commit autoupdate
+# ------------------------------------------------------------------
+repos:
+  # 1) Basic hygiene checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace        # removes spaces at line ends
+      - id: end-of-file-fixer          # every file ends with a newline
+      - id: check-yaml                 # YAML files are valid
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict       # no leftover "<<<<<<<" markers
+      - id: check-added-large-files    # no huge files by mistake
+      - id: detect-private-key         # blocks private keys (.pem etc.)
+      - id: detect-aws-credentials     # blocks AWS access keys
+        args: [--allow-missing-credentials]
+
+  # 2) Gitleaks: scans for passwords, tokens and API keys
+  #    (pre-commit downloads gitleaks itself; no install needed)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # 3) Terraform checks
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.110.0
+    hooks:
+      - id: terraform_fmt              # tidies the code layout
+      - id: terraform_validate         # catches syntax/config mistakes
+        args:
+          - --hook-config=--retry-once-with-cleanup=true
+      - id: terraform_tflint           # catches bad practices (needs tflint installed)
+        args:
+          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
+
+  # 4) Checkov: finds INSECURE settings in Terraform and Kubernetes files
+  #    (pre-commit installs checkov itself; no install needed)
+  - repo: https://github.com/bridgecrewio/checkov
+    rev: 3.4.16
+    hooks:
+      - id: checkov
+        args: [--config-file, .checkov.yaml]

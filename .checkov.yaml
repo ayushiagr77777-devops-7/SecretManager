@@ -1,0 +1,18 @@
+# ------------------------------------------------------------------
+# Checkov settings (Bonus D)
+# Checkov scans Terraform + Kubernetes files for insecure settings.
+#
+# If we ever skip a check on purpose, we do it next to the resource
+# with a comment explaining WHY, e.g.:
+#   # checkov:skip=CKV_AWS_xxx: reason here
+# That way every exception is documented, not hidden.
+# ------------------------------------------------------------------
+framework:
+  - terraform
+  - kubernetes
+  - github_actions
+compact: true        # short output
+quiet: true          # only show FAILED checks
+skip-path:
+  - .terraform       # don't scan downloaded modules
+download-external-modules: false
