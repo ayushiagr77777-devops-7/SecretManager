@@ -16,6 +16,8 @@ tfplan
 # Variable files often hold personal values (your IP, account id...)
 *.tfvars
 *.tfvars.json
+# Backend settings file: holds the state bucket name (contains the AWS account number)
+backend.hcl
 # Crash logs
 crash.log
 crash.*.log
